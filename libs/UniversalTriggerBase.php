@@ -2,8 +2,9 @@
 
 declare(strict_types=1);
 
-eval('namespace UniTrigger {?>' . file_get_contents(__DIR__ . '/helper/BufferHelper.php') . '}');
-eval('namespace UniTrigger {?>' . file_get_contents(__DIR__ . '/helper/DebugHelper.php') . '}');
+require_once __DIR__ . '/UniversalTriggerConstants.php';
+
+eval('declare(strict_types=1);namespace UniTrigger {?>' . file_get_contents(__DIR__ . '/helper/DebugHelper.php') . '}');
 
 /*
  * @addtogroup unitrigger
@@ -11,123 +12,179 @@ eval('namespace UniTrigger {?>' . file_get_contents(__DIR__ . '/helper/DebugHelp
  *
  * @package       UniTrigger
  * @file          UniversalTriggerBase.php
- * @author        Michael Tröger <micha@nall-chan.net>
+ * @author        Michael Tröger <nall4chan@gmail.com>
  * @copyright     2019 Michael Tröger
- * @license       https://creativecommons.org/licenses/by-nc-sa/4.0/ CC BY-NC-SA 4.0
- * @version       1.71
+ * @license       Custom Non-Commercial Share-Alike License (see LICENSE)
+ * @version       1.90
  *
  */
 
+use UniTrigger\Messages;
+use UniTrigger\Property;
+use UniTrigger\Status;
+
 /**
- * UniversalTriggerBase Basis-Klasse für die die Überwachung von Variablen auf fehlende Änderung/Aktualisierung.
- * Erweitert IPSModule.
+ * UniversalTriggerBase Basisklasse für das Starten eines Skriptes bei Symcon-Nachrichten (MessageSink).
+ * Erweitert IPSModuleStrict.
  *
- * @author        Michael Tröger <micha@nall-chan.net>
+ * Die abgeleiteten Klassen liefern über GetTriggerList() die zu überwachenden Paare aus Objekt und Nachricht.
+ * Registrierung, Referenzen, Status und der Start des Ziel-Skriptes sind hier zentral umgesetzt.
+ *
+ * @author        Michael Tröger <nall4chan@gmail.com>
  * @copyright     2019 Michael Tröger
- * @license       https://creativecommons.org/licenses/by-nc-sa/4.0/ CC BY-NC-SA 4.0
+ * @license       Custom Non-Commercial Share-Alike License (see LICENSE)
  *
- * @version       1.71
+ * @version       1.90
  *
  * @example <b>Ohne</b>
  *
  * @method bool SendDebug(string $Message, mixed $Data, int $Format)
  */
-class UniversalTriggerBase extends IPSModuleStrict
+abstract class UniversalTriggerBase extends IPSModuleStrict
 {
     use \UniTrigger\DebugHelper;
-    use \UniTrigger\BufferHelper;
 
-    public static $Messages = [
-        IPS_OBJECTMESSAGE + 3   => 'Object has new parent',
-        IPS_OBJECTMESSAGE + 4   => 'Object change name',
-        IPS_OBJECTMESSAGE + 5   => 'Object change info',
-        IPS_OBJECTMESSAGE + 7   => 'Object change summary',
-        IPS_OBJECTMESSAGE + 8   => 'Object change position',
-        IPS_OBJECTMESSAGE + 10  => 'Object change hidden',
-        IPS_OBJECTMESSAGE + 11  => 'Object change icon',
-        IPS_OBJECTMESSAGE + 12  => 'Object has new child',
-        IPS_OBJECTMESSAGE + 13  => 'Object child removed',
-        IPS_OBJECTMESSAGE + 14  => 'Object change ident',
-        IPS_VARIABLEMESSAGE + 3 => 'Variable update',
-        IPS_VARIABLEMESSAGE + 4 => 'Variable change profil',
-        IPS_VARIABLEMESSAGE + 5 => 'Variable change action',
-        IPS_SCRIPTMESSAGE + 4   => 'Script broken',
-        IPS_INSTANCEMESSAGE + 3 => 'Instance connected',
-        IPS_INSTANCEMESSAGE + 4 => 'Instance disconnected',
-        IPS_INSTANCEMESSAGE + 5 => 'Instance change status',
-        IPS_INSTANCEMESSAGE + 6 => 'Instance change settings',
-        IPS_EVENTMESSAGE + 3    => 'Event updated',
-        IPS_EVENTMESSAGE + 4    => 'Event change active',
-        IPS_EVENTMESSAGE + 5    => 'Event change limits',
-        IPS_EVENTMESSAGE + 6    => 'Event change script',
-        IPS_EVENTMESSAGE + 7    => 'Event change trigger',
-        IPS_EVENTMESSAGE + 8    => 'Event change triggervalue',
-        IPS_EVENTMESSAGE + 9    => 'Event change triggerexecution',
-        IPS_EVENTMESSAGE + 10   => 'Event change cyclic',
-        IPS_EVENTMESSAGE + 11   => 'Event change date from',
-        IPS_EVENTMESSAGE + 12   => 'Event change date to',
-        IPS_EVENTMESSAGE + 13   => 'Event change time from',
-        IPS_EVENTMESSAGE + 14   => 'Event change time to',
-        IPS_MEDIAMESSAGE + 3    => 'Media change file',
-        IPS_MEDIAMESSAGE + 4    => 'Media available',
-        IPS_MEDIAMESSAGE + 5    => 'Media updated',
-        IPS_LINKMESSAGE + 3     => 'Link change target',
-        IPS_ENGINEMESSAGE + 2   => 'Script executed',
-        IPS_ENGINEMESSAGE + 3   => 'Script running'
-    ];
     /**
      * Interne Funktion des SDK.
      */
+    public function Create(): void
+    {
+        parent::Create();
+        $this->RegisterPropertyInteger(Property::ScriptID, 1);
+    }
+
+    /**
+     * Interne Funktion des SDK.
+     *
+     * Löst alle bisherigen Registrierungen und Referenzen, registriert die aktuelle Konfiguration neu
+     * und setzt den Status der Instanz.
+     */
+    public function ApplyChanges(): void
+    {
+        parent::ApplyChanges();
+        $this->UnregisterAll();
+
+        $ScriptID = $this->ReadPropertyInteger(Property::ScriptID);
+        if (IPS_ScriptExists($ScriptID)) {
+            $this->RegisterReference($ScriptID);
+        }
+
+        $Triggers = $this->GetTriggerList();
+        $ObjectMissing = false;
+        $Watched = [];
+        foreach ($Triggers as $Trigger) {
+            if (!IPS_ObjectExists($Trigger['ObjectId'])) {
+                $ObjectMissing = true;
+                continue;
+            }
+            $this->RegisterMessage($Trigger['ObjectId'], $Trigger['MessageId']);
+            $this->RegisterReference($Trigger['ObjectId']);
+            $Watched[] = $Trigger['ObjectId'];
+        }
+
+        // Intern auf das Löschen der überwachten Objekte und des Ziel-Skriptes reagieren (siehe MessageSink).
+        // Das Root-Objekt kann nicht gelöscht werden.
+        if (IPS_ScriptExists($ScriptID)) {
+            $Watched[] = $ScriptID;
+        }
+        foreach (array_unique($Watched) as $ObjectID) {
+            if ($ObjectID != 0) {
+                $this->RegisterMessage($ObjectID, Messages::ObjectRemoved);
+            }
+        }
+
+        if (!IPS_ScriptExists($ScriptID)) {
+            $this->SetStatus(Status::NoScript);
+        } elseif (count($Triggers) == 0) {
+            $this->SetStatus(Status::NoTrigger);
+        } elseif ($ObjectMissing) {
+            $this->SetStatus(Status::ObjectMissing);
+        } else {
+            $this->SetStatus(Status::Active);
+        }
+    }
+
+    /**
+     * Interne Funktion des SDK.
+     *
+     * Das Löschen eines überwachten Objekts oder des Ziel-Skriptes wird immer intern ausgewertet;
+     * an das Ziel-Skript geht die Nachricht nur, wenn der Nutzer sie für dieses Objekt gewählt hat.
+     */
     public function MessageSink(int $TimeStamp, int $SenderID, int $Message, array $Data): void
     {
+        if ($Message == Messages::ObjectRemoved) {
+            $this->HandleObjectRemoved($SenderID);
+            if (!in_array(['ObjectId' => $SenderID, 'MessageId' => $Message], $this->GetTriggerList())) {
+                return;
+            }
+        }
         $this->FireTargetScript($TimeStamp, $SenderID, $Message, $Data);
     }
+
     /**
-     * Startet das Ziel-Skript.
+     * Liefert die zu überwachenden Paare aus Objekt und Nachricht.
      *
-     * @param int   $TimeStamp
-     * @param int   $SenderID
-     * @param int   $Message
-     * @param mixed $Data
+     * @return array<int, array{ObjectId: int, MessageId: int}> Liste ohne doppelte Einträge
      */
-    protected function FireTargetScript(int $TimeStamp, int $SenderID, int $Message, mixed $Data): void
+    abstract protected function GetTriggerList(): array;
+
+    /**
+     * Liefert die auswählbaren Nachrichten als Optionen für ein Select-Element im Formular.
+     *
+     * @return array<int, array{label: string, value: int}>
+     */
+    protected function GetMessageOptions(): array
     {
-        $ScriptID = $this->ReadPropertyInteger('ScriptID');
-        if ($ScriptID == 0) {
-            return;
+        $Options = [];
+        foreach (Messages::Names as $MessageId => $MessageName) {
+            $Options[] = ['label' => $MessageName, 'value' => $MessageId];
         }
+        return $Options;
+    }
+
+    /**
+     * Startet das Ziel-Skript mit den Daten der Nachricht in $_IPS.
+     *
+     * Existiert das Ziel-Skript nicht mehr, wird einmalig eine Warnung geloggt und der Status
+     * auf Status::NoScript gesetzt; weitere Nachrichten erzeugen keine weiteren Logmeldungen.
+     *
+     * @param int   $TimeStamp Zeitpunkt der Nachricht
+     * @param int   $SenderID  Objekt, von dem die Nachricht stammt
+     * @param int   $Message   ID der Nachricht
+     * @param array $Data      Daten der Nachricht
+     */
+    protected function FireTargetScript(int $TimeStamp, int $SenderID, int $Message, array $Data): void
+    {
+        $ScriptID = $this->ReadPropertyInteger(Property::ScriptID);
+        // Nachrichten des Ziel-Skriptes selbst nicht weiterleiten, sonst droht eine Endlosschleife.
         if ($SenderID == $ScriptID) {
             return;
         }
-
-        if (IPS_ScriptExists($ScriptID)) {
-            IPS_RunScriptEx($ScriptID, [
-                'EVENT'     => $SenderID,
-                'VALUE'     => $Message,
-                'TIMESTAMP' => $TimeStamp,
-                'DATA'      => json_encode($Data),
-                'INSTANCE'  => $this->InstanceID,
-                'SENDER'    => 'UniTrigger']);
-        } else {
-            $this->LogMessage(sprintf($this->Translate('Script %d not exists'), $this->ReadPropertyInteger('ScriptID')), KL_WARNING);
+        if (!IPS_ScriptExists($ScriptID)) {
+            $this->ReportMissingScript($ScriptID);
+            return;
         }
+        IPS_RunScriptEx($ScriptID, [
+            'EVENT'     => $SenderID,
+            'VALUE'     => $Message,
+            'TIMESTAMP' => $TimeStamp,
+            'DATA'      => json_encode($Data),
+            'INSTANCE'  => $this->InstanceID,
+            'SENDER'    => 'UniTrigger']);
     }
 
     /**
      * Deregistriert eine Überwachung eines Objektes.
+     *
+     * Ohne Prüfung auf Existenz: Der Kernel behält Registrierungen gelöschter Objekte (live geprüft, Symcon 9.1);
+     * sie müssen trotzdem gelöst werden, sonst würde ein späteres Objekt mit derselben ID das Ziel-Skript auslösen.
      *
      * @param int $ObjektID  IPS-ID
      * @param int $MessageID
      */
     protected function UnregisterMessage(int $ObjektID, int $MessageID): bool
     {
-        if ($ObjektID == 1) {
-            return false;
-        }
         if ($MessageID == 0) {
-            return false;
-        }
-        if (!IPS_ObjectExists($ObjektID)) {
             return false;
         }
         $this->SendDebug('UnRegisterWatch:' . $ObjektID, $MessageID, 0);
@@ -142,9 +199,6 @@ class UniversalTriggerBase extends IPSModuleStrict
      */
     protected function RegisterMessage(int $ObjektID, int $MessageID): bool
     {
-        if ($ObjektID == 1) {
-            return false;
-        }
         if ($MessageID == 0) {
             return false;
         }
@@ -153,6 +207,64 @@ class UniversalTriggerBase extends IPSModuleStrict
         }
         $this->SendDebug('RegisterWatch:' . $ObjektID, $MessageID, 0);
         return parent::RegisterMessage($ObjektID, $MessageID);
+    }
+
+    /**
+     * Reagiert auf das Löschen eines überwachten Objekts oder des Ziel-Skriptes.
+     *
+     * Löst sofort alle Registrierungen und die Referenz des Objekts (der Kernel tut das nicht selbst)
+     * und setzt den Status: Status::NoScript für das Ziel-Skript, sonst Status::ObjectMissing.
+     *
+     * @param int $ObjectID Gelöschtes Objekt
+     */
+    private function HandleObjectRemoved(int $ObjectID): void
+    {
+        $this->SendDebug('ObjectRemoved', $ObjectID, 0);
+        foreach ($this->GetMessageList()[$ObjectID] ?? [] as $MessageID) {
+            $this->UnregisterMessage($ObjectID, (int) $MessageID);
+        }
+        $this->UnregisterReference($ObjectID);
+        if ($ObjectID == $this->ReadPropertyInteger(Property::ScriptID)) {
+            $this->ReportMissingScript($ObjectID);
+            return;
+        }
+        $this->LogMessage(sprintf($this->Translate('Monitored object %d was deleted.'), $ObjectID), KL_WARNING);
+        // Ein fehlendes Ziel-Skript (201) hat Vorrang vor einem fehlenden Objekt (202).
+        if ($this->GetStatus() != Status::NoScript) {
+            $this->SetStatus(Status::ObjectMissing);
+        }
+    }
+
+    /**
+     * Setzt den Status auf Status::NoScript und meldet das einmalig im Log.
+     *
+     * @param int $ScriptID Konfiguriertes Ziel-Skript
+     */
+    private function ReportMissingScript(int $ScriptID): void
+    {
+        if ($this->GetStatus() == Status::NoScript) {
+            return;
+        }
+        $this->SetStatus(Status::NoScript);
+        $this->LogMessage(sprintf($this->Translate('Target script %d does not exist.'), $ScriptID), KL_WARNING);
+    }
+
+    /**
+     * Löst alle Nachrichten-Registrierungen und Referenzen dieser Instanz.
+     *
+     * Arbeitet mit den Listen des Kernels statt mit eigenem Zustand, damit keine Registrierung zurückbleibt.
+     */
+    private function UnregisterAll(): void
+    {
+        $this->SendDebug('MessageList', json_encode($this->GetMessageList()), 0);
+        foreach ($this->GetMessageList() as $SenderID => $MessageIDs) {
+            foreach ($MessageIDs as $MessageID) {
+                $this->UnregisterMessage((int) $SenderID, (int) $MessageID);
+            }
+        }
+        foreach ($this->GetReferenceList() as $ReferenceID) {
+            $this->UnregisterReference($ReferenceID);
+        }
     }
 }
 

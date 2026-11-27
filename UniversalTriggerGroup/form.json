@@ -10,13 +10,14 @@
             "name": "Trigger",
             "add": true,
             "delete": true,
+            "rowCount": 8,
             "sort": {
                 "column": "ObjectId",
                 "direction": "ascending"
             },
             "columns": [
                 {
-                    "label": "Object",
+                    "caption": "Object",
                     "name": "ObjectId",
                     "width": "auto",
                     "add": 1,
@@ -25,9 +26,9 @@
                     }
                 },
                 {
-                    "label": "Message",
+                    "caption": "Message",
                     "name": "MessageId",
-                    "width": "200px",
+                    "width": "400px",
                     "add": 10403,
                     "edit": {
                         "type": "Select",
@@ -35,8 +36,7 @@
                         "options": []
                     }
                 }
-            ],
-            "values": []
+            ]
         }
     ],
     "actions": [
@@ -65,6 +65,21 @@
             "code": 102,
             "icon": "active",
             "caption": "Instance active."
+        },
+        {
+            "code": 201,
+            "icon": "error",
+            "caption": "No target script selected or the script does not exist."
+        },
+        {
+            "code": 202,
+            "icon": "error",
+            "caption": "At least one object in the list does not exist."
+        },
+        {
+            "code": 203,
+            "icon": "error",
+            "caption": "The list of triggers is empty."
         }
     ]
 }

@@ -1,14 +1,12 @@
 {
     "id": "{4FA5F724-D93B-457B-94EC-E80CFF5415D8}",
-    "name": "UniversalTrigger",
-    "type": 0,
+    "name": "Universal Trigger",
+    "type": 3,
     "vendor": "",
-    "aliases": [
-        "Universeller Trigger (single)"
-    ],
+    "aliases": [],
     "parentRequirements": [],
     "childRequirements": [],
     "implemented": [],
     "prefix": "UT",
-    "url": "https://github.com/Nall-chan/UniversalTrigger/README.md"
+    "url": "https://github.com/Nall-chan/UniversalTrigger/blob/master/README.md#universeller-trigger-single"
 }

@@ -8,29 +8,28 @@ declare(strict_types=1);
  *
  * @package       UniTrigger
  * @file          module.php
- * @author        Michael Tröger <micha@nall-chan.net>
+ * @author        Michael Tröger <nall4chan@gmail.com>
  * @copyright     2020 Michael Tröger
- * @license       https://creativecommons.org/licenses/by-nc-sa/4.0/ CC BY-NC-SA 4.0
- * @version       1.71
+ * @license       Custom Non-Commercial Share-Alike License (see LICENSE)
+ * @version       1.90
  *
  */
 
 require_once __DIR__ . '/../libs/UniversalTriggerBase.php';
 
+use UniTrigger\Property;
+
 /**
- * UniversalTrigger Klasse für die Nutzung der IPS Nachrichten in einem PHP-Script.
+ * UniversalTrigger startet ein Skript, wenn ein Objekt eine bestimmte Symcon-Nachricht sendet.
  * Erweitert UniversalTriggerBase.
  *
- * @author        Michael Tröger <micha@nall-chan.net>
+ * @author        Michael Tröger <nall4chan@gmail.com>
  * @copyright     2020 Michael Tröger
- * @license       https://creativecommons.org/licenses/by-nc-sa/4.0/ CC BY-NC-SA 4.0
+ * @license       Custom Non-Commercial Share-Alike License (see LICENSE)
  *
- * @version       1.71
+ * @version       1.90
  *
  * @example <b>Ohne</b>
- *
- * @property int $OldObjectId
- * @property int $OldMessageId
  */
 class UniversalTrigger extends UniversalTriggerBase
 {
@@ -40,38 +39,36 @@ class UniversalTrigger extends UniversalTriggerBase
     public function Create(): void
     {
         parent::Create();
-        $this->OldObjectId = 0;
-        $this->OldMessageId = 0;
-        $this->RegisterPropertyInteger('ScriptID', 1);
-        $this->RegisterPropertyInteger('ObjectId', 1);
-        $this->RegisterPropertyInteger('MessageId', 10403);
+        $this->RegisterPropertyInteger(Property::ObjectId, 1);
+        $this->RegisterPropertyInteger(Property::MessageId, OM_CHANGEPARENT);
     }
 
     /**
      * Interne Funktion des SDK.
      */
-    public function ApplyChanges(): void
-    {
-        $this->UnregisterMessage($this->OldObjectId, $this->OldMessageId);
-        $this->UnregisterReference($this->OldObjectId);
-        parent::ApplyChanges();
-        $NewObjectId = $this->ReadPropertyInteger('ObjectId');
-        $NewMessageId = $this->ReadPropertyInteger('MessageId');
-        $this->RegisterMessage($NewObjectId, $NewMessageId);
-        $this->RegisterReference($NewObjectId);
-        $this->OldObjectId = $NewObjectId;
-        $this->OldMessageId = $NewMessageId;
-    }
-
     public function GetConfigurationForm(): string
     {
         $Form = json_decode(file_get_contents(__DIR__ . '/form.json'), true);
-        foreach (self::$Messages as $MessageId => $MessageName) {
-            $Messages[] = ['label' => $MessageName, 'value' => $MessageId];
+        foreach ($Form['elements'] as &$Element) {
+            if (($Element['name'] ?? '') == Property::MessageId) {
+                $Element['options'] = $this->GetMessageOptions();
+            }
         }
-        $Form['elements'][2]['options'] = $Messages;
-        $this->SendDebug('Form', json_encode($Form), 0);
+        unset($Element);
         return json_encode($Form);
+    }
+
+    /**
+     * Liefert das überwachte Paar aus Objekt und Nachricht.
+     *
+     * @return array<int, array{ObjectId: int, MessageId: int}>
+     */
+    protected function GetTriggerList(): array
+    {
+        return [[
+            'ObjectId'  => $this->ReadPropertyInteger(Property::ObjectId),
+            'MessageId' => $this->ReadPropertyInteger(Property::MessageId)
+        ]];
     }
 }
 
