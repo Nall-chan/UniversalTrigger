@@ -14,7 +14,7 @@
 - [1. Funktionsumfang](#1-funktionsumfang)
 - [2. Voraussetzungen](#2-voraussetzungen)
 - [3. Software-Installation](#3-software-installation)
-- [4. Enthaltende Module](#4-enthaltende-module)
+- [4. Enthaltene Module](#4-enthaltene-module)
   - [Universeller Trigger (single)](#universeller-trigger-single)
   - [Universeller Trigger (group)](#universeller-trigger-group)
   - [Status der Instanzen](#status-der-instanzen)
@@ -54,7 +54,7 @@ Eine vollständige Liste steht unter [Auswählbare Nachrichten](#auswählbare-na
 
 ![Module-Store](imgs/install.png)
 
-## 4. Enthaltende Module
+## 4. Enthaltene Module
 
 Beide Module sind Geräte-Instanzen. Unter „Instanz hinzufügen“ findet man sie am einfachsten über den Schnellfilter „Trigger“.
 
